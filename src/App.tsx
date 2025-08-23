@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useKV } from '@/hooks/use-kv';
+import { useKV } from '@github/spark/hooks';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Calculator } from '@phosphor-icons/react';
 import { MortgageInput } from '@/components/MortgageInput';
@@ -7,6 +7,7 @@ import { MortgageSummary } from '@/components/MortgageSummary';
 import { MortgageCharts } from '@/components/MortgageCharts';
 import { PaymentSchedule } from '@/components/PaymentSchedule';
 import { ExtraPayments } from '@/components/ExtraPayments';
+import { TargetPayoffModeler } from '@/components/TargetPayoffModeler';
 import { calculateMortgage } from '@/lib/mortgage-calculator';
 import type { MortgageParams, ExtraPayment, MortgageAnalysis } from '@/lib/mortgage-types';
 
@@ -76,6 +77,12 @@ function App() {
             extraPayments={extraPayments}
             onExtraPaymentsChange={setExtraPayments}
             totalPayments={baselineAnalysis.totalPayments}
+          />
+
+          <TargetPayoffModeler
+            params={mortgageParams}
+            extraPayments={extraPayments}
+            onAddExtraPayment={(payment) => setExtraPayments((current) => [...current, payment])}
           />
 
           <Tabs defaultValue="charts" className="w-full">
