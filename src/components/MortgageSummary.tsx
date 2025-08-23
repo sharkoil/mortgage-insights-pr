@@ -93,10 +93,10 @@ export function MortgageSummary({ analysis, params, baselineAnalysis }: Mortgage
             </div>
           )}
           <p className="text-xs text-muted-foreground mt-1">
-            {analysis.totalPayments} total payments
+            {analysis.totalPayments} total payments ({analysis.totalPayments / paymentsPerYear} years)
           </p>
           <p className="text-xs text-muted-foreground">
-            Expected: {params.startDate} + {params.termYears} years
+            {params.termYears} year term → should end {new Date(new Date(params.startDate).getFullYear() + params.termYears, new Date(params.startDate).getMonth()).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })}
           </p>
         </CardContent>
       </Card>

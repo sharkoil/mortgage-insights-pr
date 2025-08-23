@@ -1,5 +1,22 @@
 import type { MortgageParams, ExtraPayment, PaymentDetail, MortgageAnalysis } from './mortgage-types';
 
+/**
+ * Calculate the next payment date for a mortgage
+ */
+function calculatePaymentDate(startDate: Date, paymentNumber: number, frequency: 'monthly' | 'biweekly'): Date {
+  if (frequency === 'monthly') {
+    // Simple: add months
+    const result = new Date(startDate);
+    result.setMonth(startDate.getMonth() + paymentNumber - 1);
+    return result;
+  } else {
+    // Bi-weekly: add 14 days for each payment
+    const result = new Date(startDate);
+    result.setDate(startDate.getDate() + (paymentNumber - 1) * 14);
+    return result;
+  }
+}
+
 export function calculateMortgage(
   params: MortgageParams,
   extraPayments: ExtraPayment[] = []
@@ -17,12 +34,12 @@ export function calculateMortgage(
 
   const paymentsPerYear = paymentFrequency === 'monthly' ? 12 : 26;
   const periodicRate = interestRate / 100 / paymentsPerYear;
-  const totalPayments = termYears * paymentsPerYear;
+  const totalScheduledPayments = termYears * paymentsPerYear;
   
-  // Calculate base payment (principal + interest only)
+  // Calculate standard monthly payment using standard mortgage formula
   const monthlyPI = loanAmount * 
-    (periodicRate * Math.pow(1 + periodicRate, totalPayments)) /
-    (Math.pow(1 + periodicRate, totalPayments) - 1);
+    (periodicRate * Math.pow(1 + periodicRate, totalScheduledPayments)) /
+    (Math.pow(1 + periodicRate, totalScheduledPayments) - 1);
 
   let remainingBalance = loanAmount;
   let cumulativeInterest = 0;
@@ -30,76 +47,56 @@ export function calculateMortgage(
   const payments: PaymentDetail[] = [];
   const start = new Date(startDate);
 
-  for (let i = 1; i <= totalPayments && remainingBalance > 0.01; i++) {
-    // Calculate payment date
-    const paymentDate = new Date(start);
-    if (paymentFrequency === 'monthly') {
-      // For monthly payments, add the correct number of months
-      const monthsToAdd = i - 1;
-      
-      // Add months by adding them directly to avoid JavaScript month overflow issues
-      let year = start.getFullYear();
-      let month = start.getMonth() + monthsToAdd;
-      
-      // Handle year overflow
-      while (month >= 12) {
-        month -= 12;
-        year += 1;
-      }
-      
-      // Set the new date
-      paymentDate.setFullYear(year, month, start.getDate());
-      
-      // Handle case where the day doesn't exist in the target month (e.g., Jan 31 -> Feb 31)
-      if (paymentDate.getMonth() !== month) {
-        // Go to the last day of the intended month
-        paymentDate.setFullYear(year, month + 1, 0);
-      }
-    } else {
-      // For bi-weekly payments, add exactly 14 days each time
-      paymentDate.setTime(start.getTime() + (i - 1) * 14 * 24 * 60 * 60 * 1000);
-    }
+  let paymentNumber = 1;
 
-    // Calculate interest payment
+  // Continue until loan is paid off
+  while (remainingBalance > 0.01 && paymentNumber <= totalScheduledPayments * 2) { // Safety cap
+    // Calculate payment date
+    const paymentDate = calculatePaymentDate(start, paymentNumber, paymentFrequency);
+
+    // Calculate interest on remaining balance
     const interestPayment = remainingBalance * periodicRate;
     
-    // Calculate principal payment
-    let principalPayment = Math.min(monthlyPI - interestPayment, remainingBalance);
+    // Calculate standard principal payment
+    let principalPayment = monthlyPI - interestPayment;
+    
+    // Don't pay more principal than remaining balance
+    principalPayment = Math.min(principalPayment, remainingBalance);
     
     // Calculate property tax for this period (with annual increase)
-    const yearsElapsed = Math.floor((i - 1) / paymentsPerYear);
+    const yearsElapsed = Math.floor((paymentNumber - 1) / paymentsPerYear);
     const adjustedPropertyTax = propertyTax * Math.pow(1 + propertyTaxIncrease / 100, yearsElapsed);
     const periodicPropertyTax = adjustedPropertyTax / paymentsPerYear;
     
     // Calculate extra principal payments
     let extraPrincipal = 0;
     extraPayments.forEach(extra => {
-      if (extra.type === 'one-time' && extra.startPayment === i) {
+      if (extra.type === 'one-time' && extra.startPayment === paymentNumber) {
         extraPrincipal += extra.amount;
       } else if (
         extra.type === 'recurring' &&
-        i >= extra.startPayment &&
-        (!extra.endPayment || i <= extra.endPayment)
+        paymentNumber >= extra.startPayment &&
+        (!extra.endPayment || paymentNumber <= extra.endPayment)
       ) {
         extraPrincipal += extra.amount;
       }
     });
     
-    // Apply extra principal (but don't exceed remaining balance)
+    // Don't exceed remaining balance with extra payments
     extraPrincipal = Math.min(extraPrincipal, remainingBalance - principalPayment);
-    principalPayment += extraPrincipal;
+    const totalPrincipalPayment = principalPayment + extraPrincipal;
     
-    // Update balances
-    remainingBalance -= principalPayment;
+    // Update running totals
+    remainingBalance -= totalPrincipalPayment;
     cumulativeInterest += interestPayment;
-    cumulativePrincipal += principalPayment;
+    cumulativePrincipal += totalPrincipalPayment;
     
-    const totalPayment = principalPayment + interestPayment + periodicPropertyTax + insurance / paymentsPerYear;
+    const totalPayment = totalPrincipalPayment + interestPayment + periodicPropertyTax + insurance / paymentsPerYear;
     
     payments.push({
-      paymentNumber: i,
+      paymentNumber,
       date: paymentDate.toISOString().split('T')[0],
-      principalPayment: principalPayment - extraPrincipal,
+      principalPayment,
       interestPayment,
       propertyTax: periodicPropertyTax,
       insurance: insurance / paymentsPerYear,
@@ -109,11 +106,13 @@ export function calculateMortgage(
       cumulativeInterest,
       cumulativePrincipal
     });
+
+    paymentNumber++;
   }
 
   const lastPayment = payments[payments.length - 1];
   
-  // Calculate actual total cost from all payments
+  // Calculate totals
   const totalPropertyTaxPaid = payments.reduce((sum, payment) => sum + payment.propertyTax, 0);
   const totalInsurancePaid = payments.reduce((sum, payment) => sum + payment.insurance, 0);
   const totalCost = cumulativeInterest + loanAmount + totalPropertyTaxPaid + totalInsurancePaid;
@@ -151,27 +150,63 @@ export function formatPercent(rate: number): string {
   return `${rate.toFixed(3)}%`;
 }
 
+/**
+ * Validate mortgage calculation results
+ */
+export function validateMortgageCalculation(
+  params: MortgageParams,
+  analysis: MortgageAnalysis
+): { isValid: boolean; expectedPayoffYear: number; expectedPayoffMonth: number; errors: string[] } {
+  const errors: string[] = [];
+  const startDate = new Date(params.startDate);
+  const expectedPayoffYear = startDate.getFullYear() + params.termYears;
+  const expectedPayoffMonth = startDate.getMonth() + 1; // Convert to 1-based month
+  const expectedTotalPayments = params.termYears * (params.paymentFrequency === 'monthly' ? 12 : 26);
+  
+  const actualPayoffDate = new Date(analysis.payoffDate);
+  const actualPayoffYear = actualPayoffDate.getFullYear();
+  const actualPayoffMonth = actualPayoffDate.getMonth() + 1;
+  
+  // Check total payments
+  if (Math.abs(analysis.totalPayments - expectedTotalPayments) > 1) {
+    errors.push(`Expected ${expectedTotalPayments} payments, got ${analysis.totalPayments}`);
+  }
+  
+  // Check payoff year
+  if (actualPayoffYear !== expectedPayoffYear) {
+    errors.push(`Expected payoff year ${expectedPayoffYear}, got ${actualPayoffYear}`);
+  }
+  
+  // Check payoff month (allow 1 month variance for end-of-month effects)
+  if (Math.abs(actualPayoffMonth - expectedPayoffMonth) > 1) {
+    errors.push(`Expected payoff month ${expectedPayoffMonth}, got ${actualPayoffMonth}`);
+  }
+  
+  // Check that final balance is essentially zero
+  const finalBalance = analysis.payments[analysis.payments.length - 1]?.remainingBalance || 0;
+  if (finalBalance > 1) {
+    errors.push(`Final balance should be ~$0, got $${finalBalance.toFixed(2)}`);
+  }
+  
+  return {
+    isValid: errors.length === 0,
+    expectedPayoffYear,
+    expectedPayoffMonth,
+    errors
+  };
+}
+
 export function calculateTargetPayoffAmount(
   params: MortgageParams,
   targetDate: string,
   extraPayments: ExtraPayment[] = []
 ): { additionalPrincipal: number; feasible: boolean; targetPaymentNumber: number } {
-  const {
-    loanAmount,
-    interestRate,
-    paymentFrequency,
-    startDate
-  } = params;
-
-  const paymentsPerYear = paymentFrequency === 'monthly' ? 12 : 26;
-  const periodicRate = interestRate / 100 / paymentsPerYear;
-  
-  // Calculate target payment number
-  const start = new Date(startDate);
+  const start = new Date(params.startDate);
   const target = new Date(targetDate);
   
+  // Calculate how many payments between start and target
   let targetPaymentNumber: number;
-  if (paymentFrequency === 'monthly') {
+  if (params.paymentFrequency === 'monthly') {
     const monthsDiff = (target.getFullYear() - start.getFullYear()) * 12 + 
                       (target.getMonth() - start.getMonth());
     targetPaymentNumber = Math.max(1, monthsDiff + 1);
@@ -180,27 +215,21 @@ export function calculateTargetPayoffAmount(
     targetPaymentNumber = Math.max(1, Math.floor(daysDiff / 14) + 1);
   }
 
-  // Check if target is feasible (must be at least 1 payment)
+  // Feasibility check
   if (targetPaymentNumber < 1) {
     return { additionalPrincipal: 0, feasible: false, targetPaymentNumber: 0 };
   }
 
-  // Calculate standard payment
-  const totalPayments = params.termYears * paymentsPerYear;
-  const monthlyPI = loanAmount * 
-    (periodicRate * Math.pow(1 + periodicRate, totalPayments)) /
-    (Math.pow(1 + periodicRate, totalPayments) - 1);
-
-  // Binary search for the additional principal amount
+  // Binary search for the additional principal needed
   let low = 0;
-  let high = loanAmount; // Maximum possible additional payment
+  let high = params.loanAmount;
   let result = 0;
-  const tolerance = 1; // $1 tolerance
+  const tolerance = 1;
 
   while (high - low > tolerance) {
     const mid = (low + high) / 2;
     
-    // Test this additional principal amount
+    // Test with this additional principal
     const testAnalysis = calculateMortgageWithAdditionalPrincipal(
       params, 
       mid, 
@@ -240,12 +269,12 @@ function calculateMortgageWithAdditionalPrincipal(
 
   const paymentsPerYear = paymentFrequency === 'monthly' ? 12 : 26;
   const periodicRate = interestRate / 100 / paymentsPerYear;
-  const totalPayments = termYears * paymentsPerYear;
+  const totalScheduledPayments = termYears * paymentsPerYear;
   
-  // Calculate base payment (principal + interest only)
+  // Calculate standard payment
   const monthlyPI = loanAmount * 
-    (periodicRate * Math.pow(1 + periodicRate, totalPayments)) /
-    (Math.pow(1 + periodicRate, totalPayments) - 1);
+    (periodicRate * Math.pow(1 + periodicRate, totalScheduledPayments)) /
+    (Math.pow(1 + periodicRate, totalScheduledPayments) - 1);
 
   let remainingBalance = loanAmount;
   let cumulativeInterest = 0;
@@ -253,56 +282,28 @@ function calculateMortgageWithAdditionalPrincipal(
   const payments: PaymentDetail[] = [];
   const start = new Date(startDate);
 
-  for (let i = 1; i <= totalPayments && remainingBalance > 0.01; i++) {
-    // Calculate payment date
-    const paymentDate = new Date(start);
-    if (paymentFrequency === 'monthly') {
-      // For monthly payments, add the correct number of months
-      const monthsToAdd = i - 1;
-      
-      // Add months by adding them directly to avoid JavaScript month overflow issues
-      let year = start.getFullYear();
-      let month = start.getMonth() + monthsToAdd;
-      
-      // Handle year overflow
-      while (month >= 12) {
-        month -= 12;
-        year += 1;
-      }
-      
-      // Set the new date
-      paymentDate.setFullYear(year, month, start.getDate());
-      
-      // Handle case where the day doesn't exist in the target month (e.g., Jan 31 -> Feb 31)
-      if (paymentDate.getMonth() !== month) {
-        // Go to the last day of the intended month
-        paymentDate.setFullYear(year, month + 1, 0);
-      }
-    } else {
-      // For bi-weekly payments, add exactly 14 days each time
-      paymentDate.setTime(start.getTime() + (i - 1) * 14 * 24 * 60 * 60 * 1000);
-    }
+  let paymentNumber = 1;
 
-    // Calculate interest payment
+  while (remainingBalance > 0.01 && paymentNumber <= totalScheduledPayments * 2) {
+    const paymentDate = calculatePaymentDate(start, paymentNumber, paymentFrequency);
+
     const interestPayment = remainingBalance * periodicRate;
+    let principalPayment = monthlyPI - interestPayment;
+    principalPayment = Math.min(principalPayment, remainingBalance);
     
-    // Calculate principal payment
-    let principalPayment = Math.min(monthlyPI - interestPayment, remainingBalance);
-    
-    // Calculate property tax for this period (with annual increase)
-    const yearsElapsed = Math.floor((i - 1) / paymentsPerYear);
+    const yearsElapsed = Math.floor((paymentNumber - 1) / paymentsPerYear);
     const adjustedPropertyTax = propertyTax * Math.pow(1 + propertyTaxIncrease / 100, yearsElapsed);
     const periodicPropertyTax = adjustedPropertyTax / paymentsPerYear;
     
-    // Calculate extra principal payments (existing ones)
+    // Add existing extra payments
     let extraPrincipal = 0;
     extraPayments.forEach(extra => {
-      if (extra.type === 'one-time' && extra.startPayment === i) {
+      if (extra.type === 'one-time' && extra.startPayment === paymentNumber) {
         extraPrincipal += extra.amount;
       } else if (
         extra.type === 'recurring' &&
-        i >= extra.startPayment &&
-        (!extra.endPayment || i <= extra.endPayment)
+        paymentNumber >= extra.startPayment &&
+        (!extra.endPayment || paymentNumber <= extra.endPayment)
       ) {
         extraPrincipal += extra.amount;
       }
@@ -311,21 +312,20 @@ function calculateMortgageWithAdditionalPrincipal(
     // Add the additional monthly principal
     extraPrincipal += additionalMonthlyPrincipal;
     
-    // Apply extra principal (but don't exceed remaining balance)
+    // Don't exceed remaining balance
     extraPrincipal = Math.min(extraPrincipal, remainingBalance - principalPayment);
-    principalPayment += extraPrincipal;
+    const totalPrincipalPayment = principalPayment + extraPrincipal;
     
-    // Update balances
-    remainingBalance -= principalPayment;
+    remainingBalance -= totalPrincipalPayment;
     cumulativeInterest += interestPayment;
-    cumulativePrincipal += principalPayment;
+    cumulativePrincipal += totalPrincipalPayment;
     
-    const totalPayment = principalPayment + interestPayment + periodicPropertyTax + insurance / paymentsPerYear;
+    const totalPayment = totalPrincipalPayment + interestPayment + periodicPropertyTax + insurance / paymentsPerYear;
     
     payments.push({
-      paymentNumber: i,
+      paymentNumber,
       date: paymentDate.toISOString().split('T')[0],
-      principalPayment: principalPayment - extraPrincipal,
+      principalPayment,
       interestPayment,
       propertyTax: periodicPropertyTax,
       insurance: insurance / paymentsPerYear,
@@ -335,11 +335,12 @@ function calculateMortgageWithAdditionalPrincipal(
       cumulativeInterest,
       cumulativePrincipal
     });
+
+    paymentNumber++;
   }
 
   const lastPayment = payments[payments.length - 1];
   
-  // Calculate actual total cost from all payments
   const totalPropertyTaxPaid = payments.reduce((sum, payment) => sum + payment.propertyTax, 0);
   const totalInsurancePaid = payments.reduce((sum, payment) => sum + payment.insurance, 0);
   const totalCost = cumulativeInterest + loanAmount + totalPropertyTaxPaid + totalInsurancePaid;

@@ -8,6 +8,7 @@ import { MortgageCharts } from '@/components/MortgageCharts';
 import { PaymentSchedule } from '@/components/PaymentSchedule';
 import { ExtraPayments } from '@/components/ExtraPayments';
 import { TargetPayoffModeler } from '@/components/TargetPayoffModeler';
+import { CalculationValidator } from '@/components/CalculationValidator';
 import { calculateMortgage } from '@/lib/mortgage-calculator';
 import type { MortgageParams, ExtraPayment, MortgageAnalysis } from '@/lib/mortgage-types';
 
@@ -62,6 +63,11 @@ function App() {
         </div>
 
         <div className="space-y-6">
+          <CalculationValidator 
+            analysis={analysis} 
+            params={mortgageParams}
+          />
+          
           <MortgageInput 
             params={mortgageParams} 
             onParamsChange={setMortgageParams} 
