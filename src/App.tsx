@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useKV } from '@github/spark/hooks';
+import React, { useEffect, useState } from 'react';
+import { useKV } from '@/hooks/use-kv';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Calculator } from '@phosphor-icons/react';
 import { MortgageInput } from '@/components/MortgageInput';
