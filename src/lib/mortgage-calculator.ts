@@ -34,14 +34,14 @@ export function calculateMortgage(
     // Calculate payment date
     const paymentDate = new Date(start);
     if (paymentFrequency === 'monthly') {
-      // Properly handle month additions to avoid date overflow issues
-      const targetMonth = start.getMonth() + i - 1;
-      const targetYear = start.getFullYear() + Math.floor(targetMonth / 12);
-      const actualMonth = targetMonth % 12;
-      paymentDate.setFullYear(targetYear, actualMonth, start.getDate());
+      // Add months properly by calculating from the start date
+      const monthsToAdd = i - 1;
+      const newYear = start.getFullYear() + Math.floor((start.getMonth() + monthsToAdd) / 12);
+      const newMonth = (start.getMonth() + monthsToAdd) % 12;
+      paymentDate.setFullYear(newYear, newMonth, start.getDate());
       
       // Handle edge case where the target day doesn't exist in the target month
-      if (paymentDate.getMonth() !== actualMonth) {
+      if (paymentDate.getMonth() !== newMonth) {
         paymentDate.setDate(0); // Go to last day of previous month
       }
     } else {
@@ -246,14 +246,14 @@ function calculateMortgageWithAdditionalPrincipal(
     // Calculate payment date
     const paymentDate = new Date(start);
     if (paymentFrequency === 'monthly') {
-      // Properly handle month additions to avoid date overflow issues
-      const targetMonth = start.getMonth() + i - 1;
-      const targetYear = start.getFullYear() + Math.floor(targetMonth / 12);
-      const actualMonth = targetMonth % 12;
-      paymentDate.setFullYear(targetYear, actualMonth, start.getDate());
+      // Add months properly by calculating from the start date
+      const monthsToAdd = i - 1;
+      const newYear = start.getFullYear() + Math.floor((start.getMonth() + monthsToAdd) / 12);
+      const newMonth = (start.getMonth() + monthsToAdd) % 12;
+      paymentDate.setFullYear(newYear, newMonth, start.getDate());
       
       // Handle edge case where the target day doesn't exist in the target month
-      if (paymentDate.getMonth() !== actualMonth) {
+      if (paymentDate.getMonth() !== newMonth) {
         paymentDate.setDate(0); // Go to last day of previous month
       }
     } else {
