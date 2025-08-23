@@ -9,6 +9,7 @@ import { PaymentSchedule } from '@/components/PaymentSchedule';
 import { ExtraPayments } from '@/components/ExtraPayments';
 import { TargetPayoffModeler } from '@/components/TargetPayoffModeler';
 import { CalculationValidator } from '@/components/CalculationValidator';
+import { ScenarioComparison } from '@/components/ScenarioComparison';
 import { calculateMortgage } from '@/lib/mortgage-calculator';
 import type { MortgageParams, ExtraPayment, MortgageAnalysis } from '@/lib/mortgage-types';
 
@@ -92,9 +93,10 @@ function App() {
           />
 
           <Tabs defaultValue="charts" className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
+            <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="charts">Charts & Analysis</TabsTrigger>
               <TabsTrigger value="schedule">Payment Schedule</TabsTrigger>
+              <TabsTrigger value="comparison">Scenario Comparison</TabsTrigger>
             </TabsList>
             
             <TabsContent value="charts" className="space-y-6">
@@ -107,6 +109,13 @@ function App() {
             
             <TabsContent value="schedule" className="space-y-6">
               <PaymentSchedule payments={analysis.payments} />
+            </TabsContent>
+            
+            <TabsContent value="comparison" className="space-y-6">
+              <ScenarioComparison 
+                baseParams={mortgageParams}
+                baseExtraPayments={extraPayments}
+              />
             </TabsContent>
           </Tabs>
         </div>
