@@ -34,15 +34,26 @@ export function calculateMortgage(
     // Calculate payment date
     const paymentDate = new Date(start);
     if (paymentFrequency === 'monthly') {
-      // Add months properly by calculating from the start date
+      // For monthly payments, add the correct number of months
       const monthsToAdd = i - 1;
-      const newYear = start.getFullYear() + Math.floor((start.getMonth() + monthsToAdd) / 12);
-      const newMonth = (start.getMonth() + monthsToAdd) % 12;
-      paymentDate.setFullYear(newYear, newMonth, start.getDate());
       
-      // Handle edge case where the target day doesn't exist in the target month
-      if (paymentDate.getMonth() !== newMonth) {
-        paymentDate.setDate(0); // Go to last day of previous month
+      // Add months by adding them directly to avoid JavaScript month overflow issues
+      let year = start.getFullYear();
+      let month = start.getMonth() + monthsToAdd;
+      
+      // Handle year overflow
+      while (month >= 12) {
+        month -= 12;
+        year += 1;
+      }
+      
+      // Set the new date
+      paymentDate.setFullYear(year, month, start.getDate());
+      
+      // Handle case where the day doesn't exist in the target month (e.g., Jan 31 -> Feb 31)
+      if (paymentDate.getMonth() !== month) {
+        // Go to the last day of the intended month
+        paymentDate.setFullYear(year, month + 1, 0);
       }
     } else {
       // For bi-weekly payments, add exactly 14 days each time
@@ -246,15 +257,26 @@ function calculateMortgageWithAdditionalPrincipal(
     // Calculate payment date
     const paymentDate = new Date(start);
     if (paymentFrequency === 'monthly') {
-      // Add months properly by calculating from the start date
+      // For monthly payments, add the correct number of months
       const monthsToAdd = i - 1;
-      const newYear = start.getFullYear() + Math.floor((start.getMonth() + monthsToAdd) / 12);
-      const newMonth = (start.getMonth() + monthsToAdd) % 12;
-      paymentDate.setFullYear(newYear, newMonth, start.getDate());
       
-      // Handle edge case where the target day doesn't exist in the target month
-      if (paymentDate.getMonth() !== newMonth) {
-        paymentDate.setDate(0); // Go to last day of previous month
+      // Add months by adding them directly to avoid JavaScript month overflow issues
+      let year = start.getFullYear();
+      let month = start.getMonth() + monthsToAdd;
+      
+      // Handle year overflow
+      while (month >= 12) {
+        month -= 12;
+        year += 1;
+      }
+      
+      // Set the new date
+      paymentDate.setFullYear(year, month, start.getDate());
+      
+      // Handle case where the day doesn't exist in the target month (e.g., Jan 31 -> Feb 31)
+      if (paymentDate.getMonth() !== month) {
+        // Go to the last day of the intended month
+        paymentDate.setFullYear(year, month + 1, 0);
       }
     } else {
       // For bi-weekly payments, add exactly 14 days each time

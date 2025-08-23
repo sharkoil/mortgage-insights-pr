@@ -95,6 +95,9 @@ export function MortgageSummary({ analysis, params, baselineAnalysis }: Mortgage
           <p className="text-xs text-muted-foreground mt-1">
             {analysis.totalPayments} total payments
           </p>
+          <p className="text-xs text-muted-foreground">
+            Expected: {params.startDate} + {params.termYears} years
+          </p>
         </CardContent>
       </Card>
 
