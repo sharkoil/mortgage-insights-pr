@@ -34,9 +34,19 @@ export function calculateMortgage(
     // Calculate payment date
     const paymentDate = new Date(start);
     if (paymentFrequency === 'monthly') {
-      paymentDate.setMonth(start.getMonth() + i - 1);
+      // Properly handle month additions to avoid date overflow issues
+      const targetMonth = start.getMonth() + i - 1;
+      const targetYear = start.getFullYear() + Math.floor(targetMonth / 12);
+      const actualMonth = targetMonth % 12;
+      paymentDate.setFullYear(targetYear, actualMonth, start.getDate());
+      
+      // Handle edge case where the target day doesn't exist in the target month
+      if (paymentDate.getMonth() !== actualMonth) {
+        paymentDate.setDate(0); // Go to last day of previous month
+      }
     } else {
-      paymentDate.setDate(start.getDate() + (i - 1) * 14);
+      // For bi-weekly payments, add exactly 14 days each time
+      paymentDate.setTime(start.getTime() + (i - 1) * 14 * 24 * 60 * 60 * 1000);
     }
 
     // Calculate interest payment
@@ -91,8 +101,11 @@ export function calculateMortgage(
   }
 
   const lastPayment = payments[payments.length - 1];
-  const totalCost = cumulativeInterest + loanAmount + 
-    (propertyTax * termYears) + (insurance * termYears);
+  
+  // Calculate actual total cost from all payments
+  const totalPropertyTaxPaid = payments.reduce((sum, payment) => sum + payment.propertyTax, 0);
+  const totalInsurancePaid = payments.reduce((sum, payment) => sum + payment.insurance, 0);
+  const totalCost = cumulativeInterest + loanAmount + totalPropertyTaxPaid + totalInsurancePaid;
 
   return {
     payments,
@@ -233,9 +246,19 @@ function calculateMortgageWithAdditionalPrincipal(
     // Calculate payment date
     const paymentDate = new Date(start);
     if (paymentFrequency === 'monthly') {
-      paymentDate.setMonth(start.getMonth() + i - 1);
+      // Properly handle month additions to avoid date overflow issues
+      const targetMonth = start.getMonth() + i - 1;
+      const targetYear = start.getFullYear() + Math.floor(targetMonth / 12);
+      const actualMonth = targetMonth % 12;
+      paymentDate.setFullYear(targetYear, actualMonth, start.getDate());
+      
+      // Handle edge case where the target day doesn't exist in the target month
+      if (paymentDate.getMonth() !== actualMonth) {
+        paymentDate.setDate(0); // Go to last day of previous month
+      }
     } else {
-      paymentDate.setDate(start.getDate() + (i - 1) * 14);
+      // For bi-weekly payments, add exactly 14 days each time
+      paymentDate.setTime(start.getTime() + (i - 1) * 14 * 24 * 60 * 60 * 1000);
     }
 
     // Calculate interest payment
@@ -293,8 +316,11 @@ function calculateMortgageWithAdditionalPrincipal(
   }
 
   const lastPayment = payments[payments.length - 1];
-  const totalCost = cumulativeInterest + loanAmount + 
-    (propertyTax * termYears) + (insurance * termYears);
+  
+  // Calculate actual total cost from all payments
+  const totalPropertyTaxPaid = payments.reduce((sum, payment) => sum + payment.propertyTax, 0);
+  const totalInsurancePaid = payments.reduce((sum, payment) => sum + payment.insurance, 0);
+  const totalCost = cumulativeInterest + loanAmount + totalPropertyTaxPaid + totalInsurancePaid;
 
   return {
     payments,
